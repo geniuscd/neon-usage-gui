@@ -314,8 +314,8 @@ coding agent, `npx skills install` restores it from `skills-lock.json`.
 3. Publish the three files it prints:
 
    ```bash
-   gh release create v0.1.0 dist/NeonUsage-0.1.0-macos.zip \
-     dist/neon-usage-0.1.0-macos.zip dist/SHA256SUMS.txt --title "Neon Usage 0.1.0"
+   gh release create v0.2.0 dist/NeonUsage-0.2.0-macos.zip \
+     dist/neon-usage-0.2.0-macos.zip dist/SHA256SUMS.txt --title "Neon Usage 0.2.0"
    ```
 
 By default the build is ad-hoc signed, so people who download it have to approve
