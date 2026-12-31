@@ -56,11 +56,14 @@ Requires macOS 15 or later, on Apple silicon or Intel.
 2. Unzip it and move **Neon Usage** to your Applications folder.
 3. Open it.
 
+From version 0.3.1 on, releases are signed with a Developer ID and notarized by
+Apple, so the app opens without a warning.
+
 > [!NOTE]
-> Releases that are not yet notarized by Apple are blocked the first time you open
-> them. Open the app once, dismiss the warning, then go to **System Settings ›
-> Privacy & Security** and click **Open Anyway**. This is needed only once. The
-> release notes say whether a build is notarized.
+> Versions 0.3.0 and earlier, and builds you make yourself, are not notarized and
+> are blocked the first time you open them. Open the app once, dismiss the
+> warning, then go to **System Settings › Privacy & Security** and click **Open
+> Anyway**. This is needed only once.
 
 `SHA256SUMS.txt` in each release lets you check a download with
 `shasum -a 256 -c SHA256SUMS.txt`.
@@ -331,8 +334,8 @@ coding agent, `npx skills install` restores it from `skills-lock.json`.
 3. Publish the three files it prints:
 
    ```bash
-   gh release create v0.3.0 dist/NeonUsage-0.3.0-macos.zip \
-     dist/neon-usage-0.3.0-macos.zip dist/SHA256SUMS.txt --title "Neon Usage 0.3.0"
+   gh release create v0.3.1 dist/NeonUsage-0.3.1-macos.zip \
+     dist/neon-usage-0.3.1-macos.zip dist/SHA256SUMS.txt --title "Neon Usage 0.3.1"
    ```
 
 By default the build is ad-hoc signed, so people who download it have to approve
@@ -354,8 +357,8 @@ NOTARY_PROFILE="neon-usage-notary" \
 spctl --assess --type execute -vv "dist/Neon Usage.app"   # expect: source=Notarized Developer ID
 ```
 
-The notarization branch of the script follows Apple's documentation but has not
-been run yet with a real certificate.
+The script stops if Apple rejects a submission, and prints the command that shows
+the reasons.
 
 ## Credits
 

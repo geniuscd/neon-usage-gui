@@ -73,14 +73,30 @@ ditto -c -k --keepParent "$APP" "$APP_ZIP"
 
 ditto -c -k dist/neon-usage "$CLI_ZIP"
 
+# Sends one zip to Apple and waits for the verdict. notarytool exits 0 even when Apple
+# rejects the upload, so the status line is what decides.
+notarize() {
+    local output
+    output="$(xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1)" || {
+        echo "$output" >&2
+        exit 1
+    }
+    echo "$output" | grep -E "^ *(id|status):" | tail -n 2
+    if ! echo "$output" | grep -q "status: Accepted"; then
+        echo "Apple did not accept $1. For the reasons, run:" >&2
+        echo "  xcrun notarytool log <id above> --keychain-profile $NOTARY_PROFILE" >&2
+        exit 1
+    fi
+}
+
 if [ -n "${NOTARY_PROFILE:-}" ] && [ "$SIGN_IDENTITY" != "-" ]; then
-    xcrun notarytool submit "$APP_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+    notarize "$APP_ZIP"
     # The ticket is attached to the app itself, so the zip is made again afterwards.
     xcrun stapler staple "$APP"
     rm "$APP_ZIP"
     ditto -c -k --keepParent "$APP" "$APP_ZIP"
     # A bare executable cannot carry a stapled ticket; Gatekeeper looks it up online.
-    xcrun notarytool submit "$CLI_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+    notarize "$CLI_ZIP"
 elif [ -n "${NOTARY_PROFILE:-}" ]; then
     echo "NOTARY_PROFILE is set but SIGN_IDENTITY is not: skipping notarization." >&2
 fi
