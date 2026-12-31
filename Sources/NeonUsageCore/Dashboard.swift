@@ -111,7 +111,7 @@ public struct TrendSeries: Identifiable, Hashable, Sendable {
 }
 
 /// Everything the dashboard shows for one report and one scope (all organizations, or one).
-public struct Dashboard: Sendable {
+public struct Dashboard: Equatable, Sendable {
     public static let otherSeriesID = "__other__"
 
     public let granularity: Granularity

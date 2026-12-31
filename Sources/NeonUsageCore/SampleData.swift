@@ -1,9 +1,8 @@
 import Foundation
-import NeonUsageCore
 
-/// Invented organizations and projects, so the app can be explored (and screenshotted)
-/// without a Neon account. The numbers are generated, not measured.
-enum DemoData {
+/// Invented organizations and projects, so the app and the CLI can be explored (and
+/// screenshotted) without a Neon account. The numbers are generated, not measured.
+public enum SampleData {
     private struct Profile {
         let id: String
         let name: String
@@ -40,7 +39,25 @@ enum DemoData {
               egressGB: 0.7, childBranches: 1, rhythm: 0.45, stepDay: 9),
     ]
 
-    static func report(query: UsageQuery, now: Date = Date()) -> UsageReport {
+    /// Invented saved accounts, for screenshots and previews of the account list.
+    public static let accounts: [Account] = [
+        Account(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!, name: "Acme Labs",
+            kind: .apiKey, owner: "dana@acme.example", addedAt: Date(timeIntervalSince1970: 1_790_000_000)
+        ),
+        Account(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!, name: "Northwind (client)",
+            kind: .neonCLI, cliProfile: "northwind", owner: "dana@northwind.example",
+            addedAt: Date(timeIntervalSince1970: 1_792_000_000)
+        ),
+        Account(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000003")!, name: "Personal",
+            kind: .neonCLI, cliProfile: Account.defaultCLIProfile, owner: "dana@example.com",
+            addedAt: Date(timeIntervalSince1970: 1_795_000_000)
+        ),
+    ]
+
+    public static func report(query: UsageQuery, now: Date = Date()) -> UsageReport {
         let acmeOrg = Organization(id: "org-demo-acme", name: "Acme Labs", plan: "launch")
         let northwindOrg = Organization(id: "org-demo-northwind", name: "Northwind", plan: "scale")
         let hobbyOrg = Organization(id: "org-demo-hobby", name: "Side Projects", plan: "free")

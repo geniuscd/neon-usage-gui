@@ -127,19 +127,37 @@ public struct APIKeyTransport: NeonTransport {
 public struct NeonCLITransport: NeonTransport {
     public let executable: URL
     let environment: [String: String]
+    /// The CLI profile to sign in with; `nil` leaves the choice to the CLI (its default).
+    public let profile: String?
 
     public var label: String { "neon CLI session (\(executable.path))" }
 
-    public init(executable: URL, environment: [String: String]) {
+    public init(executable: URL, environment: [String: String], profile: String? = nil) {
         self.executable = executable
         self.environment = environment
+        self.profile = profile
     }
 
-    public func send(path: String, query: [URLQueryItem]) async throws -> HTTPResult {
+    static func arguments(path: String, query: [URLQueryItem], profile: String?) -> [String] {
         var arguments = ["api", "-i", path]
         for item in query {
             arguments += ["-Q", "\(item.name)=\(item.value ?? "")"]
         }
+        if let profile { arguments += ["--profile", profile] }
+        return arguments
+    }
+
+    /// The sign-ins the CLI knows about (`neon profile list`).
+    public func profiles() async throws -> [NeonCLIProfile] {
+        let output = try await ProcessRunner.run(
+            executable, ["profile", "list", "--output", "json"], environment: environment, timeout: 30
+        )
+        guard !output.timedOut, output.status == 0 else { return [] }
+        return try NeonCLIProfile.decodeList(output.stdout)
+    }
+
+    public func send(path: String, query: [URLQueryItem]) async throws -> HTTPResult {
+        let arguments = Self.arguments(path: path, query: query, profile: profile)
         let output = try await ProcessRunner.run(executable, arguments, environment: environment, timeout: 60)
         if output.timedOut {
             throw NeonError.noCredentials(
@@ -155,6 +173,12 @@ public struct NeonCLITransport: NeonTransport {
         guard text.hasPrefix("HTTP ") else {
             let detail = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             if exitCode == 0 { return HTTPResult(status: 200, body: stdout) }
+            // The CLI's own text for this case is long and written for coding agents.
+            if detail.contains("Not signed in") {
+                throw NeonError.noCredentials(
+                    "The neon CLI is not signed in. Run `neon login` in Terminal, then try again."
+                )
+            }
             throw NeonError.noCredentials(
                 detail.isEmpty ? "The neon CLI failed (exit \(exitCode)). Try `neon login`." : "neon CLI: \(detail)"
             )
@@ -192,7 +216,8 @@ public enum NeonCLILocator {
     /// Apps launched from Finder get a bare PATH, so the user's shell PATH is
     /// consulted when `node` (the CLI's interpreter) is not already reachable.
     public static func locate(
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        profile: String? = nil
     ) -> NeonCLITransport? {
         let fileManager = FileManager.default
         let home = fileManager.homeDirectoryForCurrentUser.path
@@ -218,7 +243,9 @@ public enum NeonCLILocator {
         var childEnvironment = environment
         childEnvironment["PATH"] = directories.joined(separator: ":")
         childEnvironment["NO_COLOR"] = "1"
-        return NeonCLITransport(executable: URL(fileURLWithPath: path), environment: childEnvironment)
+        return NeonCLITransport(
+            executable: URL(fileURLWithPath: path), environment: childEnvironment, profile: profile
+        )
     }
 
     /// PATH as the user's interactive login shell sees it, resolved once.

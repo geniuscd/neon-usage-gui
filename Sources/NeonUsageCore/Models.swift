@@ -189,7 +189,7 @@ public struct OrgUsage: Identifiable, Hashable, Sendable {
     }
 }
 
-public struct UsageReport: Sendable {
+public struct UsageReport: Equatable, Sendable {
     public let from: Date
     public let to: Date
     public let granularity: Granularity

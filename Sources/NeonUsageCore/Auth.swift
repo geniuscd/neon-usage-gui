@@ -1,31 +1,20 @@
 import Foundation
 import Security
 
-public enum AuthMode: String, Codable, CaseIterable, Hashable, Sendable {
-    /// `NEON_API_KEY`, then a key saved in the Keychain, then the neon CLI session.
-    case automatic
-    case apiKey
-    case neonCLI
-
-    public var title: String {
-        switch self {
-        case .automatic: return "Automatic"
-        case .apiKey: return "API key"
-        case .neonCLI: return "Neon CLI session"
-        }
-    }
-}
-
 public enum CredentialSource: Hashable, Sendable {
     case environment
-    case keychain
-    case neonCLI(path: String)
+    /// The API key of a saved account.
+    case keychain(account: String)
+    case neonCLI(path: String, profile: String)
+    /// Invented data, not an account.
+    case sampleData
 
     public var title: String {
         switch self {
         case .environment: return "NEON_API_KEY environment variable"
-        case .keychain: return "API key saved in the Keychain"
-        case .neonCLI(let path): return "neon CLI session (\(path))"
+        case .keychain(let account): return "API key of the account \"\(account)\" (Keychain)"
+        case .neonCLI(let path, let profile): return "neon CLI profile \(profile) (\(path))"
+        case .sampleData: return "built-in sample data"
         }
     }
 }
@@ -33,45 +22,78 @@ public enum CredentialSource: Hashable, Sendable {
 public struct ResolvedAuth: Sendable {
     public let transport: any NeonTransport
     public let source: CredentialSource
+    /// The saved account these credentials come from, if any.
+    public let account: Account?
 }
 
 public enum AuthResolver {
+    /// The credentials of one saved account.
     public static func resolve(
-        mode: AuthMode = .automatic,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        account: Account,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        readKey: (UUID) -> String? = Keychain.readAPIKey(for:)
     ) throws -> ResolvedAuth {
-        func fromKey() -> ResolvedAuth? {
-            if let key = environment["NEON_API_KEY"], !key.isEmpty {
-                return ResolvedAuth(transport: APIKeyTransport(apiKey: key), source: .environment)
-            }
-            if let key = Keychain.readAPIKey() {
-                return ResolvedAuth(transport: APIKeyTransport(apiKey: key), source: .keychain)
-            }
-            return nil
-        }
-        func fromCLI() -> ResolvedAuth? {
-            guard let cli = NeonCLILocator.locate(environment: environment) else { return nil }
-            return ResolvedAuth(transport: cli, source: .neonCLI(path: cli.executable.path))
-        }
-
-        switch mode {
+        switch account.kind {
         case .apiKey:
-            if let auth = fromKey() { return auth }
-            throw NeonError.noCredentials(
-                "No API key found. Save one in Settings or with `neon-usage auth set-key`, or set NEON_API_KEY."
+            guard let key = readKey(account.id) else {
+                throw NeonError.noCredentials(
+                    "The API key of the account \"\(account.name)\" is no longer in the Keychain. "
+                        + "Delete the account and add it again."
+                )
+            }
+            return ResolvedAuth(
+                transport: APIKeyTransport(apiKey: key), source: .keychain(account: account.name), account: account
             )
         case .neonCLI:
-            if let auth = fromCLI() { return auth }
-            throw NeonError.noCredentials(
-                "The official neon CLI was not found. Install it with `npm install -g neon`, then run `neon login`."
-            )
-        case .automatic:
-            if let auth = fromKey() ?? fromCLI() { return auth }
-            throw NeonError.noCredentials(
-                "No Neon credentials found. Either run `neon login` with the official CLI, "
-                    + "or save an API key (Settings, or `neon-usage auth set-key`)."
+            let profile = account.cliProfile ?? Account.defaultCLIProfile
+            guard let cli = NeonCLILocator.locate(environment: environment, profile: profile) else {
+                throw NeonError.noCredentials(
+                    "The official neon CLI was not found. Install it with `npm install -g neon`, then run `neon login`."
+                )
+            }
+            return ResolvedAuth(
+                transport: cli, source: .neonCLI(path: cli.executable.path, profile: profile), account: account
             )
         }
+    }
+
+    /// What the command-line tool signs in with, in this order:
+    /// the account named with `--account`; the `NEON_API_KEY` variable; the current
+    /// account (the last one opened); the first saved account; and, when no account
+    /// was ever saved, the default session of the `neon` CLI.
+    public static func resolve(
+        settings: AppSettings,
+        accountName: String? = nil,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        readKey: (UUID) -> String? = Keychain.readAPIKey(for:)
+    ) throws -> ResolvedAuth {
+        if let accountName {
+            guard let account = settings.account(named: accountName) else {
+                let known = settings.accounts.map(\.name).sorted().joined(separator: ", ")
+                throw NeonError.noCredentials(
+                    "No account is named \"\(accountName)\". "
+                        + (known.isEmpty ? "No accounts are saved yet: run `neon-usage accounts add`." : "Saved accounts: \(known).")
+                )
+            }
+            return try resolve(account: account, environment: environment, readKey: readKey)
+        }
+        if let key = environment["NEON_API_KEY"], !key.isEmpty {
+            return ResolvedAuth(transport: APIKeyTransport(apiKey: key), source: .environment, account: nil)
+        }
+        if let account = settings.currentAccount ?? settings.accounts.first {
+            return try resolve(account: account, environment: environment, readKey: readKey)
+        }
+        if let cli = NeonCLILocator.locate(environment: environment) {
+            return ResolvedAuth(
+                transport: cli,
+                source: .neonCLI(path: cli.executable.path, profile: Account.defaultCLIProfile),
+                account: nil
+            )
+        }
+        throw NeonError.noCredentials(
+            "No Neon credentials found. Add an account with `neon-usage accounts add`, "
+                + "sign in with the official CLI (`neon login`), or set NEON_API_KEY."
+        )
     }
 }
 
@@ -101,21 +123,20 @@ public enum APIKeyCheck {
     }
 }
 
-/// The API key lives in the login Keychain, never in a file.
+/// API keys live in the login Keychain, one item per account, never in a file.
 public enum Keychain {
     static let service = "neon-usage"
-    static let account = "neon-api-key"
 
-    private static var baseQuery: [String: Any] {
+    private static func query(for id: UUID) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: "api-key.\(id.uuidString.lowercased())",
         ]
     }
 
-    public static func readAPIKey() -> String? {
-        var query = baseQuery
+    public static func readAPIKey(for id: UUID) -> String? {
+        var query = query(for: id)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -125,24 +146,18 @@ public enum Keychain {
         return key
     }
 
-    public static var hasAPIKey: Bool {
-        var query = baseQuery
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
-    }
-
-    public static func saveAPIKey(_ key: String) throws {
+    public static func saveAPIKey(_ key: String, for id: UUID, label: String) throws {
         let data = Data(key.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
-        SecItemDelete(baseQuery as CFDictionary)
-        var attributes = baseQuery
+        SecItemDelete(query(for: id) as CFDictionary)
+        var attributes = query(for: id)
         attributes[kSecValueData as String] = data
-        attributes[kSecAttrLabel as String] = "Neon Usage API key"
+        attributes[kSecAttrLabel as String] = "Neon Usage API key (\(label))"
         let status = SecItemAdd(attributes as CFDictionary, nil)
         guard status == errSecSuccess else { throw keychainError(status) }
     }
 
-    public static func deleteAPIKey() throws {
-        let status = SecItemDelete(baseQuery as CFDictionary)
+    public static func deleteAPIKey(for id: UUID) throws {
+        let status = SecItemDelete(query(for: id) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw keychainError(status) }
     }
 

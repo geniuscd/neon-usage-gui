@@ -2,7 +2,12 @@ import Foundation
 
 /// Preferences shared by the CLI and the app. Contains no secrets.
 public struct AppSettings: Codable, Equatable, Sendable {
-    public var authMode: AuthMode = .automatic
+    /// Saved sign-ins. Their API keys are in the Keychain, not here.
+    public var accounts: [Account] = []
+    /// The account opened most recently. The command-line tool uses it by default.
+    public var currentAccountID: UUID?
+    /// When true the app skips the account list at launch and opens the current account.
+    public var openLastAccountAtLaunch = false
     public var defaultRange: DateRangePreset = .thisMonth
     /// 0 turns auto-refresh off. Neon updates consumption about every 15 minutes.
     public var autoRefreshMinutes: Int = 0
@@ -13,12 +18,66 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        authMode = try container.decodeIfPresent(AuthMode.self, forKey: .authMode) ?? .automatic
+        accounts = try container.decodeIfPresent([Account].self, forKey: .accounts) ?? []
+        currentAccountID = try container.decodeIfPresent(UUID.self, forKey: .currentAccountID)
+        openLastAccountAtLaunch = try container.decodeIfPresent(Bool.self, forKey: .openLastAccountAtLaunch) ?? false
         defaultRange = try container.decodeIfPresent(DateRangePreset.self, forKey: .defaultRange) ?? .thisMonth
         autoRefreshMinutes = try container.decodeIfPresent(Int.self, forKey: .autoRefreshMinutes) ?? 0
         excludedOrgIDs = try container.decodeIfPresent([String].self, forKey: .excludedOrgIDs) ?? []
         prices = try container.decodeIfPresent(PriceBook.self, forKey: .prices) ?? .standard
     }
+
+    // MARK: Accounts
+
+    public var currentAccount: Account? {
+        accounts.first { $0.id == currentAccountID }
+    }
+
+    /// Names are compared without regard to case, so `--account work` finds "Work".
+    public func account(named name: String) -> Account? {
+        let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return accounts.first { $0.name.lowercased() == wanted }
+    }
+
+    /// The account that already uses this `neon` CLI profile, if there is one.
+    /// One profile is one sign-in, so listing it twice would only be confusing.
+    public func cliAccount(profile: String) -> Account? {
+        accounts.first { $0.kind == .neonCLI && ($0.cliProfile ?? Account.defaultCLIProfile) == profile }
+    }
+
+    /// `name` if no other account uses it, otherwise `name 2`, `name 3`…
+    public func availableName(_ name: String, excluding id: UUID? = nil) -> String {
+        let taken = Set(accounts.filter { $0.id != id }.map { $0.name.lowercased() })
+        guard taken.contains(name.lowercased()) else { return name }
+        var number = 2
+        while taken.contains("\(name) \(number)".lowercased()) { number += 1 }
+        return "\(name) \(number)"
+    }
+
+    /// Saves the account under a name no other account has, and returns it as saved.
+    @discardableResult
+    public mutating func add(_ account: Account) -> Account {
+        var account = account
+        account.name = availableName(account.name)
+        accounts.append(account)
+        return account
+    }
+
+    public mutating func removeAccount(id: UUID) {
+        accounts.removeAll { $0.id == id }
+        if currentAccountID == id { currentAccountID = nil }
+    }
+
+    /// Returns false when the name is empty; a name already in use gets a number appended.
+    @discardableResult
+    public mutating func renameAccount(id: UUID, to name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = accounts.firstIndex(where: { $0.id == id }) else { return false }
+        accounts[index].name = availableName(name, excluding: id)
+        return true
+    }
+
+    // MARK: Storage
 
     public static var fileURL: URL {
         if let override = ProcessInfo.processInfo.environment["NEON_USAGE_HOME"], !override.isEmpty {
