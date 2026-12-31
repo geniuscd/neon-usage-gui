@@ -13,6 +13,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var autoRefreshMinutes: Int = 0
     public var excludedOrgIDs: [String] = []
     public var prices: PriceBook = .standard
+    /// Shows the app in the menu bar, where it keeps running after its windows are closed.
+    public var showMenuBarIcon = true
+    /// Shows the estimated cost beside the menu bar icon.
+    public var showCostInMenuBar = true
 
     public init() {}
 
@@ -25,6 +29,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         autoRefreshMinutes = try container.decodeIfPresent(Int.self, forKey: .autoRefreshMinutes) ?? 0
         excludedOrgIDs = try container.decodeIfPresent([String].self, forKey: .excludedOrgIDs) ?? []
         prices = try container.decodeIfPresent(PriceBook.self, forKey: .prices) ?? .standard
+        showMenuBarIcon = try container.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? true
+        showCostInMenuBar = try container.decodeIfPresent(Bool.self, forKey: .showCostInMenuBar) ?? true
     }
 
     // MARK: Accounts

@@ -35,6 +35,8 @@ final class AppModel {
     private(set) var dashboard: Dashboard?
     /// Estimated cost per organization id over the range, whatever the scope is, for the sidebar.
     private(set) var orgCosts: [String: Double] = [:]
+    /// The most expensive projects of all organizations, whatever the scope is, for the menu bar.
+    private(set) var topProjects: [ProjectRow] = []
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var credentialSource: CredentialSource?
@@ -88,6 +90,9 @@ final class AppModel {
     /// True when there is a dashboard to show: an account is open, or the sample data is.
     var isShowingDashboard: Bool { account != nil || isDemo }
 
+    /// The estimated cost of every organization over the range; `nil` until a report has loaded.
+    var totalCost: Double? { report == nil ? nil : orgCosts.values.reduce(0, +) }
+
     /// What the toolbar calls the thing on screen.
     var accountTitle: String { isDemo ? "Sample data" : (account?.name ?? "Accounts") }
 
@@ -109,11 +114,22 @@ final class AppModel {
 
     /// Shows this account's usage and remembers it as the current one.
     func open(_ account: Account) async {
+        select(account)
+        await refresh()
+    }
+
+    /// The same without waiting for the data: the account is open when this returns and
+    /// its usage loads behind. For callers that open a window right after.
+    func startOpening(_ account: Account) {
+        select(account)
+        Task { await refresh() }
+    }
+
+    private func select(_ account: Account) {
         clearDashboard()
         isDemo = false
         self.account = account
         settings.currentAccountID = account.id
-        await refresh()
     }
 
     /// Goes back to the account list.
@@ -170,6 +186,7 @@ final class AppModel {
         scope = nil
         dashboard = nil
         orgCosts = [:]
+        topProjects = []
         globalSlots = [:]
         scopedSlots = [:]
     }
@@ -229,12 +246,15 @@ final class AppModel {
         guard let report else {
             dashboard = nil
             orgCosts = [:]
+            topProjects = []
             return
         }
         let all = Dashboard(report: report, scope: nil, prices: settings.prices)
         dashboard = scope == nil ? all : Dashboard(report: report, scope: scope, prices: settings.prices)
         orgCosts = Dictionary(grouping: all.rows, by: \.orgId)
             .mapValues { rows in rows.reduce(0) { $0 + $1.costTotal } }
+        // Rows come most expensive first.
+        topProjects = Array(all.rows.prefix(5).filter { $0.costTotal > 0 })
     }
 
     func scheduleAutoRefresh() {

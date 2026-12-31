@@ -31,10 +31,8 @@ private struct UsageSplitView: View {
         @Bindable var model = model
         NavigationSplitView {
             List(selection: $model.sidebarSelection) {
-                AllOrganizationsRow(
-                    total: model.report == nil ? nil : model.orgCosts.values.reduce(0, +)
-                )
-                .tag(SidebarItem.all)
+                AllOrganizationsRow(total: model.totalCost)
+                    .tag(SidebarItem.all)
                 Section("Organizations") {
                     ForEach(model.organizations) { usage in
                         OrgSidebarRow(usage: usage, cost: model.orgCosts[usage.org.id])

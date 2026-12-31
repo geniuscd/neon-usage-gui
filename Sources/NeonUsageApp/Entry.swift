@@ -84,6 +84,15 @@ struct NeonUsageApp: App {
             SettingsView()
                 .environment(model)
         }
+
+        MenuBarExtra(isInserted: Bindable(model).settings.showMenuBarIcon) {
+            MenuBarMenu()
+                .environment(model)
+        } label: {
+            MenuBarLabel()
+                .environment(model)
+        }
+        .menuBarExtraStyle(.menu)
     }
 }
 
@@ -120,6 +129,9 @@ private struct WindowSwitching: ViewModifier {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// True while one window hands over to the other.
     static var isSwitchingWindows = false
+    /// Opens the window that fits the app's state. Set by the menu bar item, which is the
+    /// one piece of the interface still there when every window is closed.
+    static var showMainWindow: (() -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when the binary runs outside an .app bundle (swift run).
@@ -128,7 +140,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !Self.isSwitchingWindows
+        if Self.isSwitchingWindows { return false }
+        // With its menu bar item the app lives on there; without it, closing the window quits.
+        return !AppSettings.load().showMenuBarIcon
+    }
+
+    /// A click on the Dock icon while no window is open.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard !hasVisibleWindows, let showMainWindow = Self.showMainWindow else { return true }
+        showMainWindow()
+        return false
     }
 }
 

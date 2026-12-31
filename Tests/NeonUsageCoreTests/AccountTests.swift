@@ -37,6 +37,20 @@ private func message(of error: Error) -> String {
         #expect(settings.excludedOrgIDs == ["org-1"])
     }
 
+    @Test func theMenuBarItemIsOnUnlessASettingsFileSaysOtherwise() throws {
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"autoRefreshMinutes": 15}"#.utf8))
+        #expect(older.showMenuBarIcon)
+        #expect(older.showCostInMenuBar)
+        #expect(older.autoRefreshMinutes == 15)
+
+        var changed = AppSettings()
+        changed.showMenuBarIcon = false
+        changed.showCostInMenuBar = false
+        let reloaded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(changed))
+        #expect(!reloaded.showMenuBarIcon)
+        #expect(!reloaded.showCostInMenuBar)
+    }
+
     @Test func aSecondAccountWithTheSameNameGetsANumber() {
         var settings = AppSettings()
         settings.add(Account(name: "Work", kind: .apiKey))

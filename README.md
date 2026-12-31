@@ -133,9 +133,26 @@ organizations are still listed, with a note that Neon has no data for them.
 | <kbd>⌘,</kbd> | Settings |
 
 **Settings** has three panes: *General* (the range shown at launch, automatic
-refresh, which organizations to include), *Accounts* (add, rename or delete
-accounts, and whether to open the last one at launch) and *Pricing* (the rate of
-every plan, editable).
+refresh, the menu bar icon, which organizations to include), *Accounts* (add,
+rename or delete accounts, and whether to open the last one at launch) and
+*Pricing* (the rate of every plan, editable).
+
+### Menu bar
+
+Neon Usage also sits in the menu bar. Beside its icon it shows the estimated
+cost of the open account over the selected range. Its menu lists:
+
+- the total, then each organization with its cost; choose one to open the
+  dashboard on it;
+- the five most expensive projects;
+- **Open Dashboard**, **Refresh**, **Accounts…**, **Settings…** and **Quit**.
+
+With no account open, the menu offers your saved accounts and the sample data.
+
+The app keeps running in the menu bar after you close its windows, so with
+automatic refresh on, the figure stays current. Quit it from the menu or with
+<kbd>⌘Q</kbd>. Under **Settings › General › Menu bar** you can hide the cost, or
+remove the icon altogether; closing the last window then quits the app as usual.
 
 ## Command-line tool
 
@@ -314,8 +331,8 @@ coding agent, `npx skills install` restores it from `skills-lock.json`.
 3. Publish the three files it prints:
 
    ```bash
-   gh release create v0.2.0 dist/NeonUsage-0.2.0-macos.zip \
-     dist/neon-usage-0.2.0-macos.zip dist/SHA256SUMS.txt --title "Neon Usage 0.2.0"
+   gh release create v0.3.0 dist/NeonUsage-0.3.0-macos.zip \
+     dist/neon-usage-0.3.0-macos.zip dist/SHA256SUMS.txt --title "Neon Usage 0.3.0"
    ```
 
 By default the build is ad-hoc signed, so people who download it have to approve

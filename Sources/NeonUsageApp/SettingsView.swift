@@ -37,6 +37,19 @@ struct GeneralSettings: View {
             }
 
             Section {
+                Toggle("Show Neon Usage in the menu bar", isOn: $model.settings.showMenuBarIcon)
+                Toggle("Show the estimated cost beside the icon", isOn: $model.settings.showCostInMenuBar)
+                    .disabled(!model.settings.showMenuBarIcon)
+            } header: {
+                Text("Menu bar")
+            } footer: {
+                Text(model.settings.showMenuBarIcon
+                    ? "Neon Usage keeps running in the menu bar after you close its windows. "
+                        + "Quit it from the menu bar or with ⌘Q."
+                    : "Without the menu bar icon, closing the last window quits Neon Usage.")
+            }
+
+            Section {
                 let known = model.knownOrganizations
                 if known.isEmpty {
                     Text("Organizations appear here after the first refresh.")
